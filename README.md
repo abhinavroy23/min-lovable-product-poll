@@ -1,0 +1,1 @@
+# min-lovable-product-poll
