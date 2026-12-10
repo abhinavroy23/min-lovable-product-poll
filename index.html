@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Is it lovable?</title>
+  <style>
+    :root { --accent: #3b3f8f; --green: #2e9e6b; --amber: #e0a526; --ink: #2c2e30; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
+      background: #f6f7f9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    main { width: 100%; max-width: 46rem; padding: 2rem 1.25rem; display: grid; gap: 1.75rem; }
+    h1 { margin: 0; font-size: clamp(1.3rem, 3.2vw, 2.2rem); line-height: 1.35; color: var(--accent); }
+    .option {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 1rem;
+      padding: 1.1rem 1.25rem;
+      border: 2px solid var(--accent);
+      border-radius: 1rem;
+      background: #fff;
+      color: var(--accent);
+      font: inherit;
+      font-size: clamp(1.15rem, 2.4vw, 1.6rem);
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+    .option:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+    .option:disabled { cursor: default; }
+    .option .fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0;
+      background: rgba(46, 158, 107, 0.2);
+      transition: width 0.6s ease;
+    }
+    .option:nth-of-type(2) .fill { background: rgba(224, 165, 38, 0.25); }
+    .option.chosen { background: #eceef8; }
+    .option > span { position: relative; }
+    .count { font-variant-numeric: tabular-nums; font-size: 1.1em; }
+    .meta { display: flex; justify-content: space-between; color: #6b6f74; font-size: 1rem; }
+    .meta .error { color: #c12335; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="question"></h1>
+    <div id="options" style="display:grid;gap:1rem"></div>
+    <div class="meta">
+      <span id="status" role="status" aria-live="polite"></span>
+      <span>Total votes: <span class="count" id="total">0</span></span>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, update, increment, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { firebaseConfig, POLL_PATH, QUESTION, OPTIONS } from "./firebase-config.js";
+
+    const db = getDatabase(initializeApp(firebaseConfig));
+    const VOTED_KEY = "lovable-poll-voted";
+    const statusEl = document.getElementById("status");
+    document.getElementById("question").textContent = QUESTION;
+
+    const rows = OPTIONS.map((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option";
+      btn.innerHTML = '<span class="fill"></span><span class="label"></span><span class="count">0</span>';
+      btn.querySelector(".label").textContent = `${opt.emoji} ${opt.label}`;
+      btn.addEventListener("click", () => vote(opt, btn));
+      document.getElementById("options").appendChild(btn);
+      return { opt, btn, fill: btn.querySelector(".fill"), count: btn.querySelector(".count") };
+    });
+
+    function lock(chosenKey) {
+      rows.forEach((r) => {
+        r.btn.disabled = true;
+        r.btn.classList.toggle("chosen", r.opt.key === chosenKey);
+      });
+      statusEl.className = "";
+      statusEl.textContent = "Thanks for voting!";
+    }
+
+    // Best-effort one vote per device; no personal data is stored.
+    const previous = localStorage.getItem(VOTED_KEY);
+    if (previous) lock(previous);
+
+    async function vote(opt) {
+      rows.forEach((r) => (r.btn.disabled = true));
+      try {
+        await update(ref(db, POLL_PATH), { [opt.key]: increment(1) });
+        localStorage.setItem(VOTED_KEY, opt.key);
+        lock(opt.key);
+      } catch {
+        rows.forEach((r) => (r.btn.disabled = false));
+        statusEl.className = "error";
+        statusEl.textContent = "Voting is closed or the connection failed.";
+      }
+    }
+
+    onValue(ref(db, POLL_PATH), (snap) => {
+      const data = snap.val() || {};
+      const counts = rows.map((r) => Number(data[r.opt.key]) || 0);
+      const total = counts.reduce((a, b) => a + b, 0);
+      rows.forEach((r, i) => {
+        r.count.textContent = counts[i];
+        r.fill.style.width = total ? `${(counts[i] / total) * 100}%` : "0";
+      });
+      document.getElementById("total").textContent = total;
+    });
+  </script>
+</body>
+</html>

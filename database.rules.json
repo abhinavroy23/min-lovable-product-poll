@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "polls": {
+      "lovable": {
+        ".read": true,
+        "open": {
+          ".write": false
+        },
+        "$option": {
+          ".write": "root.child('polls/lovable/open').val() === true && ($option === 'yes' || $option === 'getting_there')",
+          ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+        }
+      }
+    }
+  }
+}
